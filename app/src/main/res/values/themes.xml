@@ -1,0 +1,7 @@
+<resources>
+    <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/latar</item>
+    </style>
+    <color name="latar">#FFF3F8FA</color>
+    <color name="ikon_latar">#FF00566A</color>
+</resources>

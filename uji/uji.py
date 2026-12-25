@@ -1,0 +1,545 @@
+#!/usr/bin/env python3
+"""Uji menyeluruh JagaQi di emulator yang sudah menyala (dijalankan GitHub Actions, lihat emulator.sh).
+
+Yang diuji APK rilis (sudah lewat R8), dikendalikan dari luar lewat adb seperti tangan pengguna.
+Aplikasi umpan membuka kamera sungguhan dan melaporkan terang gambarnya, jadi terlihat apakah
+kamera benar-benar tertutup. Tangkapan layar dan ringkasan disimpan di hasil/.
+"""
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+PAKET = "com.satriaweb.jagaqi"
+UMPAN = "com.satriaweb.umpan"
+SHIZUKU = "moe.shizuku.privileged.api"
+HASIL = pathlib.Path("hasil")
+APK = pathlib.Path(os.environ.get("DIR_APK", "apk-uji"))
+API = 0
+ringkasan = []
+
+
+class Gagal(Exception):
+    pass
+
+
+class Lewati(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- adb & layar
+
+def adb(*arg, t=60):
+    r = subprocess.run(["adb", *arg], capture_output=True, text=True, timeout=t, errors="replace")
+    return (r.stdout + r.stderr).strip()
+
+
+def sh(perintah, t=60):
+    return adb("shell", perintah, t=t)
+
+
+class Simpul:
+    def __init__(self, n):
+        self.teks = n.get("text") or ""
+        self.id = (n.get("resource-id") or "").split("/")[-1]
+        self.desk = n.get("content-desc") or ""
+        self.paket = n.get("package") or ""
+        self.centang = n.get("checked") == "true"
+        self.bisa_centang = n.get("checkable") == "true"
+        k = [int(x) for x in re.findall(r"-?\d+", n.get("bounds") or "0 0 0 0")]
+        self.kiri, self.atas, self.kanan, self.bawah = k
+        self.tengah = ((k[0] + k[2]) // 2, (k[1] + k[3]) // 2)
+
+
+def pohon():
+    for _ in range(6):
+        sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
+        x = adb("exec-out", "cat", "/sdcard/u.xml")
+        if "<hierarchy" in x:
+            try:
+                semua = [Simpul(n) for n in ET.fromstring(x[x.find("<?xml"):]).iter("node")]
+            except ET.ParseError:
+                continue
+            # Emulator lambat kadang memunculkan "System UI isn't responding"
+            macet = [s for s in semua if s.id == "aerr_wait"]
+            if macet:
+                sh("input tap %d %d" % macet[0].tengah)
+                time.sleep(1)
+                continue
+            return semua
+        time.sleep(0.5)
+    return []
+
+
+def cocok(s, teks=None, id=None):
+    if id is not None and s.id != id:
+        return False
+    return teks is None or re.search(teks, s.teks) or re.search(teks, s.desk)
+
+
+def cari(teks=None, id=None, detik=8, gulir=0, wajib=True):
+    """Simpul pertama yang cocok; menunggu sampai [detik], lalu menggulir ke bawah sampai [gulir] kali."""
+    batas = time.time() + detik
+    while True:
+        ada = [s for s in pohon() if cocok(s, teks, id)]
+        if ada:
+            return ada[0]
+        if time.time() > batas:
+            if gulir <= 0:
+                break
+            gulir -= 1
+            geser()
+    if wajib:
+        raise Gagal(f"tidak ketemu di layar: {teks or id}; yang tampil: {[s.teks for s in pohon() if s.teks][:25]}")
+    return None
+
+
+def geser(naik=False):
+    w, h = ukuran()
+    a, b = int(h * 0.75), int(h * 0.30)
+    if naik:
+        a, b = b, a
+    sh(f"input swipe {w // 2} {a} {w // 2} {b} 250")
+    time.sleep(0.6)
+
+
+def ukuran():
+    u = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]
+    return int(u[0]), int(u[1])
+
+
+def ketuk(teks=None, id=None, **kw):
+    s = cari(teks, id, **kw)
+    sh("input tap %d %d" % s.tengah)
+    time.sleep(0.7)
+    return s
+
+
+def gambar(nama):
+    r = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60)
+    (HASIL / f"{nama}.png").write_bytes(r.stdout)
+
+
+def tunggu(uji, detik, pesan):
+    batas = time.time() + detik
+    while time.time() < batas:
+        r = uji()
+        if r:
+            return r
+        time.sleep(0.4)
+    raise Gagal(pesan() if callable(pesan) else pesan)
+
+
+def di_depan():
+    return "\n".join(re.findall(r"(?:topResumedActivity|mResumedActivity|ResumedActivity:).*", sh("dumpsys activity activities")))
+
+
+def buka_jagaqi():
+    sh(f"am start -W -n {PAKET}/.MainActivity")
+    cari("^JagaQi$", detik=20)
+
+
+def ke_beranda():
+    """Kembali ke layar utama JagaQi, posisi paling atas."""
+    sh(f"am start -W -n {PAKET}/.MainActivity")
+    for _ in range(8):
+        semua = pohon()
+        if any(s.id == "kembali" for s in semua):
+            sh("input keyevent 4")
+        elif any(s.id == "tombol-saklar" for s in semua) and any(s.teks == "JagaQi" for s in semua):
+            return
+        else:
+            geser(naik=True)
+    raise Gagal("tidak bisa kembali ke beranda JagaQi")
+
+
+# ---------------------------------------------------------------- keadaan nyata sistem (bukan kata JagaQi)
+
+def saklar(tutup):
+    keluaran = sh(f"cmd sensor_privacy {'enable' if tutup else 'disable'} 0 camera")
+    if keluaran:
+        print("   sensor_privacy:", keluaran)
+
+
+def kamera_tertutup():
+    """Menurut sistem: AppOps membatasi kamera untuk semua aplikasi."""
+    d = sh("dumpsys sensor_privacy")
+    # Format berbeda tiap versi, jadi dicari blok sensor kamera (id 2) dan nilainya
+    d = re.sub(r"\s+", " ", d)
+    if API >= 33:
+        m = re.search(r"sensor=(?:2|CAMERA).{0,160}?state_type=(\w+)", d) or re.search(r"[Cc]amera.{0,200}?state(?:_type)?[=:] ?(\w+)", d)
+        if m:
+            return m.group(1) in ("1", "ENABLED", "true")
+    m = re.search(r"sensor=(?:2|CAMERA) is_enabled=(\w+)", d) or re.search(r"is_enabled=(\w+) .{0,60}?sensor=(?:2|CAMERA)", d)
+    if m:
+        return m.group(1) == "true"
+    return None
+
+
+def izin_kamera(paket):
+    m = re.search(r"android\.permission\.CAMERA: granted=(\w+)", sh(f"dumpsys package {paket}"))
+    return m and m.group(1) == "true"
+
+
+def log_umpan():
+    return [b.split("UMPAN", 1)[1].split(":", 1)[1].strip() for b in adb("logcat", "-d", "-s", "UMPAN:I").splitlines() if "UMPAN" in b and ":" in b.split("UMPAN", 1)[1]]
+
+
+def buka_umpan():
+    sh(f"am force-stop {UMPAN}")
+    time.sleep(1.2)
+    adb("logcat", "-c")
+    sh(f"am start -W -n {UMPAN}/.UmpanActivity")
+
+
+def terang():
+    n = [int(m.group(1)) for b in log_umpan() if (m := re.match(r"terang=(\d+)", b))]
+    return n[-1] if n else None
+
+
+def notifikasi():
+    """Judul dan isi notifikasi JagaQi menurut sistem."""
+    d = sh("dumpsys notification --noredact")
+    for blok in re.split(r"(?=NotificationRecord\()", d):
+        if f"pkg={PAKET}" in blok[:300]:
+            j = re.search(r"android\.title=String \((.*?)\)\s*$", blok, re.M)
+            t = re.search(r"android\.text=String \((.*?)\)\s*$", blok, re.M)
+            if j and t:
+                return f"{j.group(1)} | {t.group(1)}"
+    return ""
+
+
+def latar_hidup():
+    d = sh(f"dumpsys activity services {PAKET}")
+    return "PantauService" in d and "isForeground=true" in d
+
+
+# ---------------------------------------------------------------- langkah uji
+
+def uji_buka():
+    buka_jagaqi()
+    cari("^Kamera terbuka$", detik=15)
+    s = cari(r"^\d+ aplikasi boleh memakainya", detik=15)
+    gambar("01-beranda")
+    cari("^Umpan Uji$", gulir=6)
+    gambar("02-daftar")
+    return s.teks
+
+
+def uji_saklar_terbaca():
+    ke_beranda()
+    saklar(True)
+    cari("^Kamera tertutup$", detik=8)
+    nyata = kamera_tertutup()
+    gambar("03-tertutup")
+    saklar(False)
+    cari("^Kamera terbuka$", detik=8)
+    if nyata is None:
+        print("   catatan: format dumpsys sensor_privacy tidak dikenali")
+        print(sh("dumpsys sensor_privacy")[:1500])
+    return f"dumpsys saat tertutup: {nyata}, saat terbuka: {kamera_tertutup()}"
+
+
+def uji_halaman_sistem():
+    """Tanpa Shizuku: tombol membuka halaman HP, saklarnya diketuk di sana, JagaQi ikut berubah."""
+    ke_beranda()
+    ketuk(id="tombol-saklar")
+    tunggu(lambda: PAKET not in di_depan() and di_depan(), 10, "halaman sistem tidak terbuka")
+    time.sleep(2.5)
+    layar = di_depan()
+    gambar("04-halaman-sistem")
+    nama = re.search(r"(\S+/\S+)", layar)
+    k = cari(r"(?i)^(allow )?camera access$|^use camera$|^camera$", detik=4, gulir=3, wajib=False)
+    if not k:
+        teks = [s.teks for s in pohon() if s.teks][:30]
+        sh("input keyevent 4")
+        raise Gagal(f"saklar kamera tidak ada di {nama and nama.group(1)}: {teks}")
+    sh("input tap %d %d" % k.tengah)
+    time.sleep(1.5)
+    gambar("05-setelah-diketuk")
+    sh("input keyevent 4")
+    ke_beranda()
+    cari("^Kamera tertutup$", detik=8)
+    saklar(False)
+    cari("^Kamera terbuka$", detik=8)
+    return nama and nama.group(1)
+
+
+def uji_pantau():
+    ke_beranda()
+    ketuk(id="ke-setelan")
+    gambar("06-setelan")
+    ketuk(id="pantau", gulir=5)
+    if API >= 33:
+        ketuk("(?i)^allow$", detik=10)
+    tunggu(latar_hidup, 10, "layanan pemantau tidak berjalan")
+    tunggu(notifikasi, 10, "notifikasi pemantau tidak ada")
+    gambar("07-pantau")
+    return notifikasi()
+
+
+def uji_nama(tingkat, harapan):
+    def jalan():
+        buka_umpan()
+        tunggu(lambda: terang() is not None, 25, lambda: f"umpan tidak mendapat gambar: {log_umpan()[-5:]}")
+        tunggu(lambda: re.search(harapan, notifikasi()), 12, lambda: f"notifikasi: {notifikasi()!r}, seharusnya {harapan}")
+        n = notifikasi()
+        gambar(f"08-umpan-{tingkat}")
+        sh(f"am force-stop {UMPAN}")
+        tunggu(lambda: "tidak sedang dipakai" in notifikasi(), 10, lambda: f"notifikasi tidak kembali: {notifikasi()!r}")
+        return n
+    return jalan
+
+
+def uji_nama_dasar():
+    return uji_nama("dasar", r"sedang dipakai \| Aplikasinya belum diketahui")()
+
+
+def uji_nama_dugaan():
+    sh(f"appops set {PAKET} GET_USAGE_STATS allow")
+    return uji_nama("dugaan", r"sedang dipakai \| Kemungkinan Umpan Uji")()
+
+
+def uji_nama_pasti():
+    keluaran = sh(f"pm grant {PAKET} android.permission.GET_APP_OPS_STATS")
+    if keluaran:
+        raise Gagal(f"pm grant: {keluaran}")
+    return uji_nama("pasti", r"sedang dipakai \| Umpan Uji")()
+
+
+def uji_benar_benar_tertutup():
+    """Inti janji JagaQi: aplikasi yang sedang merekam langsung kehilangan gambar."""
+    buka_umpan()
+    sebelum = tunggu(terang, 25, lambda: f"umpan tidak mendapat gambar: {log_umpan()[-5:]}")
+    if sebelum <= 20:
+        raise Lewati(f"gambar emulator memang gelap ({sebelum})")
+    adb("logcat", "-c")
+    saklar(True)
+
+    def gelap():
+        b = log_umpan()
+        if any(x.startswith(("PUTUS", "GALAT")) for x in b):
+            return "diputus: " + b[-1]
+        return terang() is not None and terang() <= 20 and f"terang {sebelum} -> {terang()}"
+
+    try:
+        cara = tunggu(gelap, 12, lambda: f"masih mendapat gambar: {log_umpan()[-3:]}")
+        gambar("09-umpan-tertutup")
+    finally:
+        saklar(False)
+        sh(f"am force-stop {UMPAN}")
+    return cara
+
+
+def uji_beranda_catatan():
+    ke_beranda()
+    cari("^Terakhir memakai kamera$")
+    cari("^Umpan Uji$", detik=6)
+    gambar("10-catatan-sistem")
+
+
+def uji_shizuku():
+    berkas = APK / "shizuku.apk"
+    if not berkas.exists():
+        raise Lewati("tanpa APK Shizuku")
+    keluaran = adb("install", "-r", str(berkas), t=120)
+    if "Success" not in keluaran:
+        raise Gagal(f"pasang Shizuku: {keluaran}")
+    dasar = re.search(r"package:(.*)/base\.apk", sh(f"pm path {SHIZUKU}")).group(1)
+    abi = sh("getprop ro.product.cpu.abi")
+    mulai = sh(f"{dasar}/lib/{abi}/libshizuku.so", t=60)
+    print("   ", mulai.replace("\n", "\n    ")[-600:])
+    ke_beranda()
+    ketuk(id="ke-setelan")
+    ketuk(id="hubungkan", detik=15, gulir=4)
+    gambar("11-izin-shizuku")
+    ketuk("(?i)^allow all the time$|^allow$", detik=15)
+    ke_beranda()
+    ketuk(id="ke-setelan")
+    cari("^Tersambung", detik=15, gulir=4)
+    gambar("12-shizuku-tersambung")
+
+
+def uji_sekali_ketuk():
+    if status.get("uji_shizuku") != "LULUS":
+        raise Lewati("Shizuku tidak tersambung")
+    ke_beranda()
+    ketuk(id="tombol-saklar")
+    cari("^Kamera tertutup$", detik=10)
+    nyata = kamera_tertutup()
+    if nyata is False:
+        raise Gagal("JagaQi bilang tertutup, sistem bilang terbuka")
+    gambar("13-tertutup-shizuku")
+    ketuk(id="tombol-saklar")
+    cari("^Kamera terbuka$", detik=10)
+    return f"dumpsys: {nyata}"
+
+
+def uji_cabut_satu():
+    if status.get("uji_shizuku") != "LULUS":
+        raise Lewati("Shizuku tidak tersambung")
+    ke_beranda()
+    baris = [s for s in pohon() if s.teks == "Umpan Uji"]
+    # Yang pertama bisa jadi baris "Terakhir memakai kamera"; yang di daftar ada di bawah tombol saring
+    geser()
+    s = [x for x in pohon() if x.teks == "Umpan Uji"][-1]
+    sh("input tap %d %d" % s.tengah)
+    cari("^Cabut izin kamera$", detik=8)
+    gambar("14-rincian")
+    ketuk("^Cabut izin kamera$")
+    tunggu(lambda: izin_kamera(UMPAN) is False, 10, "izin tidak tercabut")
+    ke_beranda()
+    ketuk(id="saring-belum", gulir=3)
+    ketuk("^Umpan Uji$", gulir=5)
+    ketuk("^Izinkan kamera$")
+    tunggu(lambda: izin_kamera(UMPAN), 10, "izin tidak kembali")
+    ke_beranda()
+    ketuk(id="saring-boleh", gulir=3)
+    return f"{len(baris)} baris di atas"
+
+
+def uji_cabut_semua():
+    if status.get("uji_shizuku") != "LULUS":
+        raise Lewati("Shizuku tidak tersambung")
+    ke_beranda()
+    ketuk(id="cabut-semua", gulir=3)
+    gambar("15-tanya-cabut")
+    ketuk("^Cabut$")
+    tunggu(lambda: izin_kamera(UMPAN) is False, 15, "izin tidak tercabut")
+    s = cari(id="pulihkan", detik=8, gulir=3)
+    gambar("16-dicabut")
+    sh("input tap %d %d" % s.tengah)
+    tunggu(lambda: izin_kamera(UMPAN), 15, "izin tidak pulih")
+
+
+def uji_tombol_notifikasi():
+    if status.get("uji_shizuku") != "LULUS":
+        raise Lewati("Shizuku tidak tersambung")
+    sh("input keyevent 3; cmd statusbar expand-notifications")
+    time.sleep(1.5)
+    gambar("17-notifikasi")
+    try:
+        t = cari("(?i)^tutup kamera$", detik=4, wajib=False)
+        if not t:
+            # Notifikasi senyap tampil ringkas; buka dulu
+            j = cari("^(Memantau kamera|JagaQi)$", detik=4, wajib=False)
+            if j:
+                sh("input swipe %d %d %d %d 400" % (*j.tengah, j.tengah[0], j.tengah[1] + 500))
+                time.sleep(1)
+                t = cari("(?i)^tutup kamera$", detik=4, wajib=False)
+        if not t:
+            raise Lewati("tombol notifikasi tidak terlihat di emulator ini")
+        sh("input tap %d %d" % t.tengah)
+        tunggu(lambda: "Kamera tertutup" in notifikasi(), 10, lambda: f"notifikasi: {notifikasi()!r}")
+        gambar("18-notifikasi-tertutup")
+        return f"dumpsys: {kamera_tertutup()}"
+    finally:
+        sh("cmd statusbar collapse")
+        saklar(False)
+
+
+def uji_tampilan():
+    """Tangkapan layar gelap, huruf besar, dan lanskap; sekaligus memastikan tidak ada yang jatuh."""
+    ke_beranda()
+    sh("cmd uimode night yes")
+    time.sleep(2)
+    ke_beranda()
+    gambar("19-gelap")
+    ketuk(id="ke-setelan")
+    gambar("20-gelap-setelan")
+    sh("cmd uimode night no; settings put system font_scale 1.6")
+    time.sleep(2)
+    ke_beranda()
+    gambar("21-huruf-besar")
+    sh("settings put system font_scale 1.0; settings put system accelerometer_rotation 0; settings put system user_rotation 1")
+    time.sleep(3)
+    gambar("22-lanskap")
+    sh("settings put system user_rotation 0")
+    time.sleep(2)
+    ke_beranda()
+
+
+def uji_perbarui():
+    """Setelah JagaQi diperbarui, pemantau hidup lagi sendiri dan izin tetap ada."""
+    keluaran = adb("install", "-r", str(APK / "jagaqi.apk"), t=120)
+    if "Success" not in keluaran:
+        raise Gagal(keluaran)
+    tunggu(latar_hidup, 20, "pemantau tidak hidup lagi setelah diperbarui")
+    return notifikasi()
+
+
+def uji_mulai_ulang():
+    if os.environ.get("MULAI_ULANG") != "1":
+        raise Lewati("hanya di sebagian versi")
+    adb("reboot")
+    time.sleep(5)
+    adb("wait-for-device", t=180)
+    tunggu(lambda: sh("getprop sys.boot_completed") == "1", 180, "emulator tidak menyala lagi")
+    sh("wm dismiss-keyguard; input keyevent 82")
+    tunggu(latar_hidup, 60, "pemantau tidak hidup setelah HP dimulai ulang")
+    return uji_nama("setelah-mulai-ulang", r"sedang dipakai \| Umpan Uji")()
+
+
+def uji_acak():
+    ke_beranda()
+    adb("logcat", "-b", "crash", "-c")
+    keluaran = sh(f"monkey -p {PAKET} --pct-syskeys 0 --throttle 40 -s 7 500", t=120)
+    if "CRASH" in keluaran or "ANR" in keluaran:
+        raise Gagal(keluaran[-1500:])
+    saklar(False)
+
+
+def uji_tanpa_crash():
+    c = adb("logcat", "-d", "-b", "crash")
+    if PAKET in c:
+        raise Gagal(c[-3000:])
+    sh(f"am force-stop {PAKET}")
+    buka_jagaqi()
+    if cari("sempat berhenti", detik=1, wajib=False):
+        gambar("99-crash")
+        raise Gagal("layar laporan crash muncul: " + " ".join(s.teks for s in pohon())[:3000])
+
+
+status = {}
+URUTAN = [
+    uji_buka, uji_saklar_terbaca, uji_halaman_sistem, uji_pantau, uji_nama_dasar, uji_nama_dugaan, uji_nama_pasti,
+    uji_benar_benar_tertutup, uji_beranda_catatan, uji_shizuku, uji_sekali_ketuk, uji_cabut_satu, uji_cabut_semua,
+    uji_tombol_notifikasi, uji_tampilan, uji_perbarui, uji_mulai_ulang, uji_acak, uji_tanpa_crash,
+]
+
+
+def main():
+    global API
+    HASIL.mkdir(exist_ok=True)
+    API = int(sh("getprop ro.build.version.sdk"))
+    print(f"Android {sh('getprop ro.build.version.release')} (API {API}), {sh('getprop ro.product.model')}")
+    sh("svc power stayon true; wm dismiss-keyguard; settings put global window_animation_scale 0; "
+       "settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; "
+       "settings put secure immersive_mode_confirmations confirmed")
+    for nama in ("umpan", "jagaqi"):
+        k = adb("install", "-r", "-g" if nama == "umpan" else "-t", str(APK / f"{nama}.apk"), t=180)
+        if "Success" not in k:
+            sys.exit(f"Gagal memasang {nama}: {k}")
+    for f in URUTAN:
+        mulai = time.time()
+        try:
+            rincian, s = f(), "LULUS"
+        except Lewati as e:
+            rincian, s = str(e), "LEWAT"
+        except (Gagal, subprocess.TimeoutExpired, IndexError, AttributeError) as e:
+            rincian, s = f"{type(e).__name__}: {e}", "GAGAL"
+            gambar(f"gagal-{f.__name__}")
+            (HASIL / f"gagal-{f.__name__}.logcat.txt").write_text(adb("logcat", "-d", "-t", "1500"))
+        status[f.__name__] = s
+        ringkasan.append(f"{s:5} {f.__name__[4:]:22} {time.time() - mulai:5.1f}s  {rincian or ''}")
+        print(ringkasan[-1], flush=True)
+    (HASIL / "ringkasan.txt").write_text("\n".join(ringkasan) + "\n")
+    if "GAGAL" in status.values():
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
