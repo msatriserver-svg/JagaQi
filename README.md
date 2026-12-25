@@ -42,7 +42,7 @@ Butuh Android 12 ke atas, karena saklar kamera milik sistem baru ada sejak versi
   kunci dengan wajah.
 - Yang ditutup hanya kamera. Mikrofon punya saklar sendiri di panel cepat.
 - Kalau ada aplikasi yang membuka kamera selagi tertutup, Android sendiri menawarkan untuk membuka blokirnya. Pilih Batal
-  supaya tetap tertutup.
+  supaya tetap tertutup; kalau dibuka, berlaku untuk semua aplikasi.
 - Aplikasi di profil kerja tidak tampil di daftar, tapi ikut tertutup oleh saklar utama. Folder Aman milik Samsung mestinya
   sama, tapi belum dicoba di HP-nya.
 
