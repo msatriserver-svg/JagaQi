@@ -32,8 +32,10 @@
         android:theme="@style/Tema"
         tools:ignore="UnusedAttribute">
 
+        <!-- clearTaskOnLaunch: halaman pengaturan HP yang dibuka dari sini tidak ikut muncul lagi saat ikon diketuk -->
         <activity
             android:name=".MainActivity"
+            android:clearTaskOnLaunch="true"
             android:exported="true"
             android:launchMode="singleTop">
             <intent-filter>

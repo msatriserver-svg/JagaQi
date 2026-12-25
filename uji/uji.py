@@ -16,6 +16,8 @@ import xml.etree.ElementTree as ET
 PAKET = "com.satriaweb.jagaqi"
 UMPAN = "com.satriaweb.umpan"
 SHIZUKU = "moe.shizuku.privileged.api"
+# Sama seperti ikonnya diketuk di layar utama HP
+BUKA = f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n {PAKET}/.MainActivity"
 HASIL = pathlib.Path("hasil")
 APK = pathlib.Path(os.environ.get("DIR_APK", "apk-uji"))
 API = 0
@@ -138,13 +140,13 @@ def di_depan():
 
 
 def buka_jagaqi():
-    sh(f"am start -W -n {PAKET}/.MainActivity")
+    sh(BUKA)
     cari("^JagaQi$", detik=20)
 
 
 def ke_beranda():
     """Kembali ke layar utama JagaQi, posisi paling atas."""
-    sh(f"am start -W -n {PAKET}/.MainActivity")
+    sh(BUKA)
     for _ in range(8):
         semua = pohon()
         if any(s.id == "kembali" for s in semua):
@@ -245,7 +247,7 @@ def uji_saklar_terbaca():
     return f"dumpsys saat tertutup: {nyata}, saat terbuka: {kamera_tertutup()}"
 
 
-def ketuk_di_halaman(foto=False):
+def ketuk_di_halaman(foto=False, keluar="back"):
     """Tombol JagaQi tanpa Shizuku: membuka halaman HP, lalu saklarnya diketuk di sana. Hasilnya nama halamannya."""
     ke_beranda()
     ketuk(id="tombol-saklar")
@@ -263,14 +265,15 @@ def ketuk_di_halaman(foto=False):
     time.sleep(1.5)
     if foto:
         gambar("05-setelah-diketuk")
-    sh("input keyevent 4")
+    sh(f"input keyevent {3 if keluar == 'home' else 4}")
+    time.sleep(1)
     return nama and nama.group(1)
 
 
 def uji_halaman_sistem():
     """Tanpa Shizuku: saklar diketuk di halaman HP, JagaQi ikut berubah."""
-    nama = ketuk_di_halaman(foto=True)
-    ke_beranda()
+    nama = ketuk_di_halaman(foto=True, keluar="home")
+    ke_beranda()  # ikonnya harus membuka JagaQi, bukan halaman pengaturan tadi
     cari("^Kamera tertutup$", detik=8)
     saklar(False)
     cari("^Kamera terbuka$", detik=8)
@@ -346,6 +349,16 @@ def uji_benar_benar_tertutup():
     return cara
 
 
+def tolak_tawaran():
+    """Selagi tertutup, Android menawarkan membuka blokir tiap kali ada yang memulai kamera."""
+    if "SensorUseStarted" in di_depan():
+        gambar("09-tawaran-android")
+        batal = cari(id="button2", detik=3, wajib=False) or cari("(?i)^cancel$", detik=1, wajib=False)
+        if batal:
+            sh("input tap %d %d" % batal.tengah)
+        time.sleep(1)
+
+
 def lihat_umpan(pengguna):
     """Buka umpan lalu tunggu hasilnya: "terang=..." atau pesan galat bila kameranya tidak didapat."""
     def hasil():
@@ -355,18 +368,16 @@ def lihat_umpan(pengguna):
         # Beberapa bingkai pertama bisa gelap, jadi jangan langsung dipercaya
         if sum(x.startswith("terang=") for x in b) >= 4:
             return f"terang={terang()}"
-        if "SensorUseStarted" in di_depan():
-            # Selagi tertutup, Android menawarkan membuka blokir tiap kali ada yang memulai kamera. Umpan mulai lagi
-            # setelah dialognya ditutup, dan di Android 12 dialognya ikut muncul lagi.
-            gambar("09-tawaran-android")
-            batal = cari(id="button2", detik=3, wajib=False) or cari("(?i)^cancel$", detik=1, wajib=False)
-            if batal:
-                sh("input tap %d %d" % batal.tengah)
-            time.sleep(1)
+        tolak_tawaran()  # umpan mulai lagi setelah dialognya ditutup
         return None
 
     buka_umpan(pengguna)
-    return tunggu(hasil, 45, lambda: f"umpan di profil {pengguna} tidak melapor: {log_umpan()[-5:]}; {di_depan()}")
+    r = tunggu(hasil, 45, lambda: f"umpan di profil {pengguna} tidak melapor: {log_umpan()[-5:]}; {di_depan()}")
+    # Di Android 12 tawarannya muncul terus selama umpan hidup dan bisa menutupi JagaQi
+    sh(f"am force-stop {UMPAN}")
+    time.sleep(2)
+    tolak_tawaran()
+    return r
 
 
 def bergambar(hasil):
@@ -599,9 +610,9 @@ def uji_tanpa_crash():
     c = adb("logcat", "-d", "-b", "crash")
     if PAKET in c:
         raise Gagal(c[-3000:])
-    sh(f"am force-stop {PAKET}; input keyevent 3")
-    time.sleep(1)
-    buka_jagaqi()
+    # Mulai dari nol; ketukan acak bisa meninggalkan halaman pengaturan di atas JagaQi
+    sh(f"am start -S -W --activity-clear-task -n {PAKET}/.MainActivity")
+    cari("^JagaQi", detik=20)
     if cari("sempat berhenti", detik=1, wajib=False):
         gambar("99-crash")
         raise Gagal("layar laporan crash muncul: " + " ".join(s.teks for s in pohon())[:3000])

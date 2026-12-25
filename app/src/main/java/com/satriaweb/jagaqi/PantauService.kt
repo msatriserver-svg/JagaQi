@@ -174,7 +174,8 @@ class PantauService : Service() {
     private fun bukaAplikasi(aksi: String?): PendingIntent = PendingIntent.getActivity(
         this,
         if (aksi == null) 0 else 1,
-        Intent(this, MainActivity::class.java).setAction(aksi).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(this, MainActivity::class.java).setAction(aksi)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
