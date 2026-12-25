@@ -242,7 +242,7 @@ private fun KartuStatus(k: Keadaan, jumlahBoleh: Int, aturSaklar: (Boolean) -> U
                 when {
                     tertutup && k.sedangDipakai && pemakai.isNotEmpty() ->
                         "$pemakai masih membuka kamera, tapi hanya mendapat gambar hitam."
-                    tertutup -> "Semua aplikasi tidak bisa memotret atau merekam, termasuk kamera bawaan."
+                    tertutup -> "Semua aplikasi tidak bisa memotret atau merekam video, termasuk kamera bawaan."
                     k.sedangDipakai -> pemakai.ifEmpty { "Aplikasinya belum diketahui." }
                     k.daftar == null -> "Membaca daftar aplikasi…"
                     else -> "$jumlahBoleh aplikasi boleh memakainya."

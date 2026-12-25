@@ -352,11 +352,19 @@ def lihat_umpan(pengguna):
         b = log_umpan()
         if any(x.startswith(("PUTUS", "GALAT")) for x in b):
             return b[-1]
+        if "SensorUseStarted" in di_depan():
+            # Selagi tertutup, Android menawarkan membuka blokir tiap kali ada yang memulai kamera
+            gambar("09-tawaran-android")
+            batal = cari(id="button2", detik=3, wajib=False) or cari("(?i)^cancel$", detik=1, wajib=False)
+            if batal:
+                sh("input tap %d %d" % batal.tengah)
+            time.sleep(1)
+            return False
         # Beberapa bingkai pertama bisa gelap, jadi jangan langsung dipercaya
         return sum(x.startswith("terang=") for x in b) >= 4 and f"terang={terang()}"
 
     buka_umpan(pengguna)
-    return tunggu(hasil, 25, lambda: f"umpan di profil {pengguna} tidak melapor: {log_umpan()[-5:]}")
+    return tunggu(hasil, 45, lambda: f"umpan di profil {pengguna} tidak melapor: {log_umpan()[-5:]}; {di_depan()}")
 
 
 def bergambar(hasil):

@@ -40,7 +40,11 @@ Butuh Android 12 ke atas, karena saklar kamera milik sistem baru ada sejak versi
 - Izin beberapa aplikasi bawaan dikunci pabrik dan tidak bisa dicabut satu per satu; saklar utama tetap berlaku untuknya.
 - Selama kamera tertutup, fitur lain yang memakai kamera ikut berhenti: panggilan video, pindai QR, dan di sebagian HP buka
   kunci dengan wajah.
-- Aplikasi di Folder Aman atau profil kerja tidak tampil di daftar, tapi ikut tertutup oleh saklar utama.
+- Yang ditutup hanya kamera. Mikrofon punya saklar sendiri di panel cepat.
+- Kalau ada aplikasi yang membuka kamera selagi tertutup, Android sendiri menawarkan untuk membuka blokirnya. Pilih Batal
+  supaya tetap tertutup.
+- Aplikasi di profil kerja tidak tampil di daftar, tapi ikut tertutup oleh saklar utama. Folder Aman milik Samsung mestinya
+  sama, tapi belum dicoba di HP-nya.
 
 ## Shizuku
 
@@ -54,9 +58,9 @@ Tidak wajib. Gunanya supaya kamera bisa ditutup sekali ketuk dan izin tiap aplik
 Shizuku resmi terakhir (13.6.0, Mei 2025) punya beberapa masalah di Android 17
 ([#2681](https://github.com/RikkaApps/Shizuku/issues/2681), [#2800](https://github.com/RikkaApps/Shizuku/issues/2800),
 [#2869](https://github.com/RikkaApps/Shizuku/issues/2869)). Ada lanjutannya dari pihak lain,
-[thedjchi/Shizuku](https://github.com/thedjchi/Shizuku), yang mendukung Android 17. Di
-emulator Android 17 keduanya tersambung ke JagaQi, yang resmi setelah Sambungkan ulang. Yang mana pun dipakai, ingat bahwa
-aplikasi ini memegang kemampuan setingkat ADB, jadi pasang hanya kalau percaya pada pembuatnya.
+[thedjchi/Shizuku](https://github.com/thedjchi/Shizuku), yang mendukung Android 17. Di emulator Android 17 keduanya
+tersambung ke JagaQi, yang resmi setelah Sambungkan ulang. Yang mana pun dipakai, ingat bahwa aplikasi ini memegang
+kemampuan setingkat ADB, jadi pasang hanya kalau percaya pada pembuatnya.
 
 ## Membangun
 
