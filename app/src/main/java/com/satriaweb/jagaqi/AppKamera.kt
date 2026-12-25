@@ -49,12 +49,12 @@ object DaftarApp {
 
     private fun sistem(app: ApplicationInfo) = app.flags and ApplicationInfo.FLAG_SYSTEM != 0
 
-    /** Nama paket yang punya izin kamera; bawaan HP didahulukan karena izinnya jarang berubah. */
-    fun berizin(ctx: Context, maks: Int): List<String> =
+    /** Nama paket yang punya izin kamera: sebagian bawaan HP, sebagian dipasang sendiri. */
+    fun berizin(ctx: Context, maksTiapJenis: Int = 8): List<String> =
         terpasang(ctx.packageManager)
             .filter { it.applicationInfo?.enabled == true && diizinkan(it) }
-            .sortedByDescending { it.applicationInfo?.let(::sistem) }
-            .take(maks).map { it.packageName }
+            .groupBy { it.applicationInfo?.let(::sistem) }.values
+            .flatMap { it.take(maksTiapJenis) }.map { it.packageName }
 
     fun punyaIzin(ctx: Context, paket: String): Boolean =
         ctx.packageManager.checkPermission(Manifest.permission.CAMERA, paket) == PackageManager.PERMISSION_GRANTED

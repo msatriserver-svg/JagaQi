@@ -9,11 +9,25 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SaklarTest {
+    private fun mode(diabaikan: Int, boleh: Int) = List(diabaikan) { MODE_IGNORED } + List(boleh) { MODE_FOREGROUND }
+
     @Test
-    fun tertutupHanyaBilaSemuaDiabaikan() {
-        assertEquals(true, simpulkanSaklar(listOf(MODE_IGNORED, MODE_IGNORED, MODE_IGNORED)))
-        assertEquals(false, simpulkanSaklar(listOf(MODE_IGNORED, MODE_FOREGROUND, MODE_IGNORED)))
-        assertEquals(false, simpulkanSaklar(listOf(MODE_IGNORED, MODE_ALLOWED)))
+    fun keadaanBiasa() {
+        assertEquals(true, simpulkanSaklar(mode(diabaikan = 10, boleh = 0)))
+        assertEquals(false, simpulkanSaklar(mode(diabaikan = 0, boleh = 10)))
+        assertEquals(false, simpulkanSaklar(listOf(MODE_ALLOWED)))
+    }
+
+    @Test
+    fun pengecualianPabrikDimaklumi() {
+        assertEquals(true, simpulkanSaklar(mode(diabaikan = 13, boleh = 3)))
+        assertEquals(false, simpulkanSaklar(mode(diabaikan = 3, boleh = 13)))
+    }
+
+    @Test
+    fun raguBerartiTerbuka() {
+        assertEquals(false, simpulkanSaklar(mode(diabaikan = 3, boleh = 1)))
+        assertEquals(false, simpulkanSaklar(mode(diabaikan = 8, boleh = 8)))
     }
 
     @Test
