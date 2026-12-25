@@ -3,6 +3,9 @@ package com.satriaweb.jagaqi
 import android.app.AppOpsManager
 import android.content.Context
 import android.hardware.SensorPrivacyManager
+import android.os.Build
+import android.os.Process
+import android.os.UserManager
 
 /**
  * Saklar "Akses kamera" milik Android (12 ke atas): sekali dimatikan, semua aplikasi
@@ -37,6 +40,18 @@ object Saklar {
             runCatching { ops.unsafeCheckOpRawNoThrow(OP, ctx.packageManager.getPackageUid(paket, 0), paket) }.getOrNull()
         })
     }.getOrNull()
+
+    /**
+     * Nomor pengguna Android yang saklarnya perlu diatur. Mulai Android 13 sekali atur berlaku untuk semua, sedangkan
+     * di Android 12 tiap profil (mis. profil kerja) punya saklar sendiri; ubin dan pengaturan HP pun mengatur semuanya.
+     */
+    fun pengguna(ctx: Context): List<Int> {
+        val sendiri = Process.myUid() / 100_000
+        if (Build.VERSION.SDK_INT >= 33) return listOf(sendiri)
+        // hashCode milik UserHandle adalah nomor penggunanya
+        val profil = runCatching { ctx.getSystemService(UserManager::class.java).userProfiles.map { it.hashCode() } }
+        return (listOf(sendiri) + profil.getOrDefault(emptyList())).distinct()
+    }
 
     fun didukung(ctx: Context): Boolean = runCatching {
         ctx.getSystemService(SensorPrivacyManager::class.java)

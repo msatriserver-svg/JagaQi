@@ -6,8 +6,10 @@ import android.Manifest
 object Perintah {
     private val polaPaket = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)*")
 
-    fun saklar(pengguna: Int, tutup: Boolean) =
-        "cmd sensor_privacy ${if (tutup) "enable" else "disable"} $pengguna camera"
+    /** [pengguna] dari [Saklar.pengguna]. */
+    fun saklar(pengguna: List<Int>, tutup: Boolean) = pengguna.joinToString(" ; ") {
+        "cmd sensor_privacy ${if (tutup) "enable" else "disable"} $it camera"
+    }
 
     fun cabut(pengguna: Int, paket: String) =
         "cmd package revoke --user $pengguna ${aman(paket)} ${Manifest.permission.CAMERA}"

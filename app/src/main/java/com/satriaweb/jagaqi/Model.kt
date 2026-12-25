@@ -133,7 +133,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ perintah lewat Shizuku
 
     fun aturSaklar(tutup: Boolean) = kerjakan {
-        val hasil = ShellShizuku.jalankan(Perintah.saklar(pengguna, tutup))
+        val hasil = ShellShizuku.jalankan(Perintah.saklar(Saklar.pengguna(app), tutup))
         // Yang dipercaya keadaan nyatanya, bukan kode keluarnya
         var jadi = false
         for (i in 1..12) {

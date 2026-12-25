@@ -11,7 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
-import android.os.Process
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -110,7 +109,7 @@ class PantauService : Service() {
     }
 
     private suspend fun tutupKamera() {
-        val hasil = ShellShizuku.jalankan(Perintah.saklar(Process.myUid() / 100_000, true))
+        val hasil = ShellShizuku.jalankan(Perintah.saklar(Saklar.pengguna(this), true))
         delay(300)
         if (Saklar.tertutup(this) != true) {
             Log.w("JagaQi", "Gagal menutup kamera: $hasil")

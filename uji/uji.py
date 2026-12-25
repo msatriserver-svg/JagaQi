@@ -159,7 +159,9 @@ def ke_beranda():
 # ---------------------------------------------------------------- keadaan nyata sistem (bukan kata JagaQi)
 
 def saklar(tutup):
-    keluaran = sh(f"cmd sensor_privacy {'enable' if tutup else 'disable'} 0 camera")
+    # Di Android 12 tiap profil punya saklar sendiri
+    pengguna = re.findall(r"UserInfo\{(\d+):", sh("pm list users")) if API < 33 else ["0"]
+    keluaran = sh(" ; ".join(f"cmd sensor_privacy {'enable' if tutup else 'disable'} {p} camera" for p in pengguna))
     if keluaran:
         print("   sensor_privacy:", keluaran)
 
@@ -243,15 +245,15 @@ def uji_saklar_terbaca():
     return f"dumpsys saat tertutup: {nyata}, saat terbuka: {kamera_tertutup()}"
 
 
-def uji_halaman_sistem():
-    """Tanpa Shizuku: tombol membuka halaman HP, saklarnya diketuk di sana, JagaQi ikut berubah."""
+def ketuk_di_halaman(foto=False):
+    """Tombol JagaQi tanpa Shizuku: membuka halaman HP, lalu saklarnya diketuk di sana. Hasilnya nama halamannya."""
     ke_beranda()
     ketuk(id="tombol-saklar")
     tunggu(lambda: PAKET not in di_depan() and di_depan(), 10, "halaman sistem tidak terbuka")
     time.sleep(2.5)
-    layar = di_depan()
-    gambar("04-halaman-sistem")
-    nama = re.search(r"(\S+/\S+)", layar)
+    nama = re.search(r"(\S+/\S+)", di_depan())
+    if foto:
+        gambar("04-halaman-sistem")
     k = cari(r"(?i)^(allow )?camera access$|^use camera$|^camera$", detik=4, gulir=3, wajib=False)
     if not k:
         teks = [s.teks for s in pohon() if s.teks][:30]
@@ -259,13 +261,20 @@ def uji_halaman_sistem():
         raise Gagal(f"saklar kamera tidak ada di {nama and nama.group(1)}: {teks}")
     sh("input tap %d %d" % k.tengah)
     time.sleep(1.5)
-    gambar("05-setelah-diketuk")
+    if foto:
+        gambar("05-setelah-diketuk")
     sh("input keyevent 4")
+    return nama and nama.group(1)
+
+
+def uji_halaman_sistem():
+    """Tanpa Shizuku: saklar diketuk di halaman HP, JagaQi ikut berubah."""
+    nama = ketuk_di_halaman(foto=True)
     ke_beranda()
     cari("^Kamera tertutup$", detik=8)
     saklar(False)
     cari("^Kamera terbuka$", detik=8)
-    return nama and nama.group(1)
+    return nama
 
 
 def uji_pantau():
@@ -337,26 +346,68 @@ def uji_benar_benar_tertutup():
     return cara
 
 
-def uji_profil_lain():
-    """Aplikasi di profil kerja (setara Folder Aman) ikut tertutup oleh saklar utama."""
+def lihat_umpan(pengguna):
+    """Buka umpan lalu tunggu hasilnya: "terang=..." atau pesan galat bila kameranya tidak didapat."""
+    def hasil():
+        b = log_umpan()
+        if any(x.startswith(("PUTUS", "GALAT")) for x in b):
+            return b[-1]
+        # Beberapa bingkai pertama bisa gelap, jadi jangan langsung dipercaya
+        return sum(x.startswith("terang=") for x in b) >= 4 and f"terang={terang()}"
+
+    buka_umpan(pengguna)
+    return tunggu(hasil, 25, lambda: f"umpan di profil {pengguna} tidak melapor: {log_umpan()[-5:]}")
+
+
+def bergambar(hasil):
+    return hasil.startswith("terang=") and int(hasil[7:]) > 20
+
+
+def coba_profil_lain(ganti_saklar):
+    """Aplikasi di profil kerja (setara Folder Aman) ikut kehilangan kamera, dan mendapatkannya lagi setelah dibuka."""
     m = re.search(r"id (\d+)", sh("pm create-user --profileOf 0 --managed Uji"))
     if not m:
         raise Lewati("profil kerja tidak bisa dibuat di emulator ini")
     p = m.group(1)
     try:
         sh(f"am start-user -w {p}; pm install-existing --user {p} {UMPAN}; pm grant --user {p} {UMPAN} android.permission.CAMERA")
-        buka_umpan(p)
-        sebelum = tunggu(terang, 25, lambda: f"umpan tidak mendapat gambar: {log_umpan()[-5:]}")
-        adb("logcat", "-c")
-        saklar(True)
-        tunggu(
-            lambda: any(x.startswith(("PUTUS", "GALAT")) for x in log_umpan()) or (terang() is not None and terang() <= 20),
-            12, lambda: f"masih mendapat gambar: {log_umpan()[-3:]}",
-        )
-        return f"profil {p}: terang {sebelum} -> {(log_umpan() or ['?'])[-1]}"
+        for _ in range(5):  # layanan kamera perlu waktu untuk mengenali profil baru
+            awal = lihat_umpan(p)
+            if bergambar(awal):
+                break
+            time.sleep(3)
+        else:
+            raise Gagal(f"umpan di profil {p} tidak mendapat gambar sebelum ditutup: {awal}")
+        ganti_saklar()
+        tunggu(kamera_tertutup, 8, "saklar tidak tertutup")
+        tutup = lihat_umpan(p)
+        if bergambar(tutup):
+            raise Gagal(f"umpan di profil {p} masih mendapat gambar setelah ditutup: {tutup}")
+        ganti_saklar()
+        tunggu(lambda: kamera_tertutup() is False, 8, "saklar tidak terbuka lagi")
+        lagi = lihat_umpan(p)
+        if not bergambar(lagi):
+            raise Gagal(f"umpan di profil {p} tidak mendapat gambar setelah dibuka lagi: {lagi}")
+        return f"profil {p}: {awal} -> {tutup} -> {lagi}"
     finally:
         saklar(False)
         sh(f"am force-stop {UMPAN}; pm remove-user {p}")
+
+
+def uji_profil_lain():
+    return coba_profil_lain(ketuk_di_halaman)
+
+
+def uji_profil_sekali_ketuk():
+    if status.get("uji_shizuku") != "LULUS":
+        raise Lewati("Shizuku tidak tersambung")
+
+    def sekali_ketuk():
+        ke_beranda()
+        ketuk(id="tombol-saklar")
+        time.sleep(1)
+
+    return coba_profil_lain(sekali_ketuk)
 
 
 def uji_beranda_catatan():
@@ -464,11 +515,13 @@ def uji_tombol_notifikasi():
     try:
         t = cari("(?i)^tutup kamera$", detik=4, wajib=False)
         if not t:
-            # Notifikasi senyap tampil ringkas; buka dulu
+            # Notifikasi senyap tampil ringkas; buka dulu lewat panahnya
             j = cari("^(Memantau kamera|JagaQi)$", detik=4, wajib=False)
-            if j:
-                sh("input swipe %d %d %d %d 400" % (*j.tengah, j.tengah[0], j.tengah[1] + 500))
+            panah = [s for s in pohon() if s.id == "expand_button"]
+            if j and panah:
+                sh("input tap %d %d" % min(panah, key=lambda s: abs(s.tengah[1] - j.tengah[1])).tengah)
                 time.sleep(1)
+                gambar("17-notifikasi")
                 t = cari("(?i)^tutup kamera$", detik=4, wajib=False)
         if not t:
             raise Lewati("tombol notifikasi tidak terlihat di emulator ini")
@@ -526,7 +579,7 @@ def uji_mulai_ulang():
 def uji_acak():
     ke_beranda()
     adb("logcat", "-b", "crash", "-c")
-    keluaran = sh(f"monkey -p {PAKET} --pct-syskeys 0 --throttle 40 -s 7 500", t=120)
+    keluaran = sh(f"monkey -p {PAKET} --pct-syskeys 0 --pct-anyevent 0 --throttle 40 -s 7 500", t=120)
     if "CRASH" in keluaran or "ANR" in keluaran:
         raise Gagal(keluaran[-1500:])
     saklar(False)
@@ -536,7 +589,8 @@ def uji_tanpa_crash():
     c = adb("logcat", "-d", "-b", "crash")
     if PAKET in c:
         raise Gagal(c[-3000:])
-    sh(f"am force-stop {PAKET}")
+    sh(f"am force-stop {PAKET}; input keyevent 3")
+    time.sleep(1)
     buka_jagaqi()
     if cari("sempat berhenti", detik=1, wajib=False):
         gambar("99-crash")
@@ -546,8 +600,9 @@ def uji_tanpa_crash():
 status = {}
 URUTAN = [
     uji_buka, uji_saklar_terbaca, uji_halaman_sistem, uji_pantau, uji_nama_dasar, uji_nama_dugaan, uji_nama_pasti,
-    uji_benar_benar_tertutup, uji_profil_lain, uji_beranda_catatan, uji_shizuku, uji_sekali_ketuk, uji_cabut_satu, uji_cabut_semua,
-    uji_tombol_notifikasi, uji_tampilan, uji_perbarui, uji_mulai_ulang, uji_acak, uji_tanpa_crash,
+    uji_benar_benar_tertutup, uji_profil_lain, uji_beranda_catatan, uji_shizuku, uji_sekali_ketuk,
+    uji_profil_sekali_ketuk, uji_cabut_satu, uji_cabut_semua, uji_tombol_notifikasi, uji_tampilan, uji_perbarui,
+    uji_mulai_ulang, uji_acak, uji_tanpa_crash,
 ]
 
 

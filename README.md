@@ -54,7 +54,8 @@ Tidak wajib. Gunanya supaya kamera bisa ditutup sekali ketuk dan izin tiap aplik
 Shizuku resmi terakhir (13.6.0, Mei 2025) punya beberapa masalah di Android 17
 ([#2681](https://github.com/RikkaApps/Shizuku/issues/2681), [#2800](https://github.com/RikkaApps/Shizuku/issues/2800),
 [#2869](https://github.com/RikkaApps/Shizuku/issues/2869)). Ada lanjutannya dari pihak lain,
-[thedjchi/Shizuku](https://github.com/thedjchi/Shizuku), yang mendukung Android 17. Yang mana pun dipakai, ingat bahwa
+[thedjchi/Shizuku](https://github.com/thedjchi/Shizuku), yang mendukung Android 17. Di
+emulator Android 17 keduanya tersambung ke JagaQi, yang resmi setelah Sambungkan ulang. Yang mana pun dipakai, ingat bahwa
 aplikasi ini memegang kemampuan setingkat ADB, jadi pasang hanya kalau percaya pada pembuatnya.
 
 ## Membangun

@@ -7,8 +7,11 @@ import org.junit.Test
 class PerintahTest {
     @Test
     fun saklarKamera() {
-        assertEquals("cmd sensor_privacy enable 0 camera", Perintah.saklar(0, tutup = true))
-        assertEquals("cmd sensor_privacy disable 10 camera", Perintah.saklar(10, tutup = false))
+        assertEquals("cmd sensor_privacy enable 0 camera", Perintah.saklar(listOf(0), tutup = true))
+        assertEquals(
+            "cmd sensor_privacy disable 0 camera ; cmd sensor_privacy disable 10 camera",
+            Perintah.saklar(listOf(0, 10), tutup = false),
+        )
     }
 
     @Test
