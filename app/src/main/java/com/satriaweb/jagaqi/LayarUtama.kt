@@ -232,7 +232,9 @@ private fun KartuStatus(k: Keadaan, jumlahBoleh: Int, aturSaklar: (Boolean) -> U
                 when {
                     tertutup -> "Kamera tertutup"
                     k.sedangDipakai -> "Kamera sedang dipakai"
-                    else -> "Kamera terbuka"
+                    k.tertutup == false -> "Kamera terbuka"
+                    k.daftar == null -> "Memeriksa kamera…"
+                    else -> "Kamera tidak sedang dipakai"
                 },
                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = w.teks,
             )
@@ -242,11 +244,18 @@ private fun KartuStatus(k: Keadaan, jumlahBoleh: Int, aturSaklar: (Boolean) -> U
                         "$pemakai masih membuka kamera, tapi hanya mendapat gambar hitam."
                     tertutup -> "Semua aplikasi tidak bisa memotret atau merekam, termasuk kamera bawaan."
                     k.sedangDipakai -> pemakai.ifEmpty { "Aplikasinya belum diketahui." }
-                    k.daftar == null -> "Memeriksa…"
+                    k.daftar == null -> "Membaca daftar aplikasi…"
                     else -> "$jumlahBoleh aplikasi boleh memakainya."
                 },
                 style = MaterialTheme.typography.bodyLarge, color = w.teks,
             )
+        }
+        if (!k.adaSaklar) {
+            Text(
+                "HP ini tidak punya saklar untuk menutup kamera sekaligus. Cabut izin tiap aplikasi lewat daftar di bawah.",
+                style = MaterialTheme.typography.bodyMedium, color = w.teks,
+            )
+            return@Column
         }
         Button(
             onClick = { aturSaklar(!tertutup) },
@@ -262,8 +271,8 @@ private fun KartuStatus(k: Keadaan, jumlahBoleh: Int, aturSaklar: (Boolean) -> U
         }
         if (k.shizuku != StatusShizuku.SIAP) {
             Text(
-                if (tertutup) "Membuka pengaturan HP. Nyalakan lagi “Akses kamera” di sana."
-                else "Membuka pengaturan HP. Matikan “Akses kamera” di sana.",
+                "Tombol ini membuka pengaturan HP. ${if (tertutup) "Nyalakan lagi" else "Matikan"} “Akses kamera” di sana, " +
+                    "atau lewat ubin “Akses kamera” di panel cepat.",
                 style = MaterialTheme.typography.bodyMedium, color = w.teks,
             )
         }

@@ -3,9 +3,11 @@
 set -euo pipefail
 CITRA=$1
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-mkdir -p hasil
+# Di runner GitHub avdmanager dan emulator mencari AVD di folder yang berbeda, jadi ditetapkan
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p hasil "$ANDROID_AVD_HOME"
 
-(yes || true) | sdkmanager --install emulator platform-tools "$CITRA" > hasil/sdkmanager.log 2>&1 || { tail -30 hasil/sdkmanager.log; exit 1; }
+(yes 2>/dev/null || true) | sdkmanager --install emulator platform-tools "$CITRA" > hasil/sdkmanager.log 2>&1 || { tail -30 hasil/sdkmanager.log; exit 1; }
 echo no | avdmanager create avd --force -n uji -k "$CITRA" -d pixel_6 > hasil/avd.log 2>&1 || { cat hasil/avd.log; exit 1; }
 
 emulator -avd uji -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \

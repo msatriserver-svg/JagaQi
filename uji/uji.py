@@ -327,10 +327,13 @@ def uji_benar_benar_tertutup():
 
     try:
         cara = tunggu(gelap, 12, lambda: f"masih mendapat gambar: {log_umpan()[-3:]}")
+        # Pemantau harus tahu sendiri saat saklar diubah dari luar JagaQi
+        tunggu(lambda: "Kamera tertutup" in notifikasi(), 6, lambda: f"notifikasi tidak ikut berubah: {notifikasi()!r}")
         gambar("09-umpan-tertutup")
     finally:
         saklar(False)
         sh(f"am force-stop {UMPAN}")
+    tunggu(lambda: "tidak sedang dipakai" in notifikasi(), 10, lambda: f"notifikasi tidak kembali: {notifikasi()!r}")
     return cara
 
 

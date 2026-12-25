@@ -24,8 +24,10 @@ data class Keadaan(
     val catatan: List<Catatan> = emptyList(),
     val sedangDipakai: Boolean = false,
     val pemakai: List<Pemakai> = emptyList(),
-    /** null = keadaan saklar tidak terbaca */
+    /** null = keadaan saklar belum atau tidak terbaca */
     val tertutup: Boolean? = null,
+    /** false = HP ini tidak punya saklar kamera */
+    val adaSaklar: Boolean = true,
     val bolehPerkiraan: Boolean = false,
     val shizuku: StatusShizuku = StatusShizuku.TAK_TERPASANG,
     val pantau: Boolean = false,
@@ -61,7 +63,11 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         Shizuku.addBinderReceivedListenerSticky(saatBiner)
         Shizuku.addBinderDeadListener(saatPutus)
         Shizuku.addRequestPermissionResultListener(saatIzin)
-        viewModelScope.launch(Dispatchers.IO) { BukuCatatan.muat(app) }
+        viewModelScope.launch(Dispatchers.IO) {
+            BukuCatatan.muat(app)
+            val ada = Saklar.didukung(app)
+            _k.update { it.copy(adaSaklar = ada) }
+        }
         viewModelScope.launch { BukuCatatan.isi.collect { isi -> _k.update { it.copy(catatan = isi) } } }
     }
 

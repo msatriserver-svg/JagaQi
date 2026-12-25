@@ -33,7 +33,7 @@ class PantauService : Service() {
     private var sesi: Catatan? = null
 
     @Volatile
-    private var kendala: String? = null
+    private var gagalTutup = false
 
     private val saatSaklar = AppOpsManager.OnOpChangedListener { _, _ ->
         lingkup.launch { perbarui() }
@@ -109,8 +109,13 @@ class PantauService : Service() {
     private suspend fun tutupKamera() {
         val hasil = ShellShizuku.jalankan(Perintah.saklar(Process.myUid() / 100_000, true))
         delay(300)
-        kendala = if (Saklar.tertutup(this) == true) null else "Belum berhasil menutup kamera. Ketuk untuk membuka JagaQi."
-        if (kendala != null) Log.w("JagaQi", "Gagal menutup kamera: $hasil")
+        if (Saklar.tertutup(this) != true) {
+            Log.w("JagaQi", "Gagal menutup kamera: $hasil")
+            gagalTutup = true
+            perbarui()
+            delay(LAMA_PESAN_GAGAL)
+            gagalTutup = false
+        }
         perbarui()
     }
 
@@ -131,8 +136,8 @@ class PantauService : Service() {
         val judul: String
         val teks: String
         when {
-            kendala != null -> { judul = "Kamera masih terbuka"; teks = kendala.orEmpty() }
             tertutup -> { judul = "Kamera tertutup"; teks = "Semua aplikasi tidak bisa memakai kamera" }
+            gagalTutup -> { judul = "Kamera masih terbuka"; teks = "Belum berhasil ditutup. Ketuk untuk membuka JagaQi." }
             s != null -> { judul = "Kamera sedang dipakai"; teks = namaPemakai(this, s.paket, s.pasti) }
             else -> { judul = "Memantau kamera"; teks = "Kamera tidak sedang dipakai" }
         }
@@ -154,7 +159,11 @@ class PantauService : Service() {
             } else {
                 bukaAplikasi(MainActivity.AKSI_TUTUP)
             }
-            b.addAction(R.drawable.ic_kamera_mati, "Tutup kamera", aksi)
+            // Android menolak mengubah saklar selama HP terkunci, jadi kuncinya diminta dulu
+            b.addAction(
+                NotificationCompat.Action.Builder(R.drawable.ic_kamera_mati, "Tutup kamera", aksi)
+                    .setAuthenticationRequired(true).build()
+            )
         }
         return b.build()
     }
@@ -171,6 +180,7 @@ class PantauService : Service() {
         private const val KANAL = "pantau"
         private const val ID_NOTIF = 1
         private const val JEDA_SELESAI = 700L
+        private const val LAMA_PESAN_GAGAL = 15_000L
 
         /** Layanan sedang hidup di proses ini. */
         @Volatile
