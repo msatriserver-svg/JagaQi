@@ -35,6 +35,9 @@ class PantauService : Service() {
     @Volatile
     private var gagalTutup = false
 
+    @Volatile
+    private var tertutup = false
+
     private val saatSaklar = AppOpsManager.OnOpChangedListener { _, _ ->
         lingkup.launch { perbarui() }
     }
@@ -56,7 +59,7 @@ class PantauService : Service() {
             dimulai = true
             hidup = true
             runCatching {
-                getSystemService(AppOpsManager::class.java).startWatchingMode(Saklar.OP, packageName, saatSaklar)
+                getSystemService(AppOpsManager::class.java).startWatchingMode(Saklar.OP, null, saatSaklar)
             }
             lingkup.launch { pantau() }
         }
@@ -119,7 +122,9 @@ class PantauService : Service() {
         perbarui()
     }
 
+    /** Membaca keadaan terbaru lalu menampilkannya; dipanggil dari [lingkup], bukan main thread. */
     private fun perbarui() {
+        tertutup = Saklar.tertutup(this) == true
         if (hidup) getSystemService(NotificationManager::class.java).notify(ID_NOTIF, notifikasi())
     }
 
@@ -131,7 +136,6 @@ class PantauService : Service() {
                 setShowBadge(false)
             }
         )
-        val tertutup = Saklar.tertutup(this) == true
         val s = sesi
         val judul: String
         val teks: String

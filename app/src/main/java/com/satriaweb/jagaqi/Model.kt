@@ -137,7 +137,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         // Yang dipercaya keadaan nyatanya, bukan kode keluarnya
         var jadi = false
         for (i in 1..12) {
-            jadi = Saklar.tertutup(app) == tutup
+            jadi = withContext(Dispatchers.Default) { Saklar.tertutup(app) } == tutup
             if (jadi) break
             delay(150)
         }

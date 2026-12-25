@@ -112,7 +112,7 @@ fun LayarUtama(k: Keadaan, aksi: Aksi, keSetelan: () -> Unit) {
                 }
             }
             item("status") { KartuStatus(k, boleh.size, aksi.aturSaklar) }
-            item("pemakaian") { KartuPemakaian(k, kini, aksi, keSetelan) }
+            item("pemakaian") { KartuPemakaian(k, kini, aksi, keSetelan) { terpilih = it } }
             item("judul") {
                 Column(Modifier.padding(top = 24.dp, bottom = 4.dp)) {
                     JudulBagian("Aplikasi yang meminta izin kamera")
@@ -282,8 +282,10 @@ private fun KartuStatus(k: Keadaan, jumlahBoleh: Int, aturSaklar: (Boolean) -> U
 // ------------------------------------------------------------------ siapa yang memakai
 
 @Composable
-private fun KartuPemakaian(k: Keadaan, kini: Long, aksi: Aksi, keSetelan: () -> Unit) {
+private fun KartuPemakaian(k: Keadaan, kini: Long, aksi: Aksi, keSetelan: () -> Unit, pilih: (String) -> Unit) {
     val ctx = LocalContext.current
+    // Hanya yang punya rincian yang bisa diketuk; aplikasi di Folder Aman misalnya tidak ada di daftar
+    val dikenal = remember(k.daftar) { k.daftar.orEmpty().mapTo(HashSet()) { it.paket } }
     Column(Modifier.padding(top = 24.dp)) {
         JudulBagian("Terakhir memakai kamera", Modifier.padding(bottom = 10.dp))
         val akses = k.akses
@@ -298,7 +300,9 @@ private fun KartuPemakaian(k: Keadaan, kini: Long, aksi: Aksi, keSetelan: () -> 
             terakhir.isNotEmpty() || ditolak.isNotEmpty() -> Kelompok(terakhir.size + ditolak.size) { i ->
                 val a = terakhir.getOrNull(i) ?: ditolak[i - terakhir.size]
                 val nama = remember(a.paket) { DaftarApp.nama(ctx, a.paket) }
-                BarisPemakaian(a.paket, nama, if (i < terakhir.size) kataAkses(a, kini) else "Mencoba, tapi ditolak · ${waktuRelatif(a.ditolak, kini)}")
+                val kapan = if (i < terakhir.size) kataAkses(a, kini)
+                else "Mencoba, tapi ditolak · ${waktuRelatif(a.ditolak, kini)}"
+                BarisPemakaian(a.paket, nama, kapan, a.paket in dikenal, pilih)
             }
             akses != null -> Keterangan("Belum ada aplikasi yang tercatat memakai kamera.")
             k.catatan.isNotEmpty() -> Kelompok(minOf(4, k.catatan.size)) { i ->
@@ -306,7 +310,7 @@ private fun KartuPemakaian(k: Keadaan, kini: Long, aksi: Aksi, keSetelan: () -> 
                 val nama = remember(c.paket, c.pasti) { namaPemakai(ctx, c.paket, c.pasti) }
                 val kapan = if (c.selesai == 0L) "Sedang berlangsung"
                 else "${waktuRelatif(c.mulai, kini)} · ${lamanya(c.selesai - c.mulai)}"
-                BarisPemakaian(c.paket, nama, kapan)
+                BarisPemakaian(c.paket, nama, kapan, c.paket in dikenal, pilih)
             }
             else -> Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -331,7 +335,6 @@ private fun KartuPemakaian(k: Keadaan, kini: Long, aksi: Aksi, keSetelan: () -> 
 
 private fun kataAkses(a: Akses, kini: Long) = when {
     a.berjalan -> "Sedang memakai kamera"
-    a.diamDiam -> "${waktuRelatif(a.terakhir, kini)} · saat tidak tampil di layar"
     else -> waktuRelatif(a.terakhir, kini)
 }
 
@@ -345,9 +348,10 @@ private fun Kelompok(jumlah: Int, baris: @Composable (Int) -> Unit) {
 }
 
 @Composable
-private fun BarisPemakaian(paket: String, nama: String, kapan: String) {
+private fun BarisPemakaian(paket: String, nama: String, kapan: String, dikenal: Boolean, pilih: (String) -> Unit) {
+    val ketuk = if (dikenal) Modifier.clickable { pilih(paket) } else Modifier.semantics(mergeDescendants = true) {}
     Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().then(ketuk).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IkonApp(paket, Modifier.size(32.dp))
@@ -385,6 +389,7 @@ private fun LazyListScope.kelompok(
                 .fillMaxWidth()
                 .clip(bentukBaris(i, isi.size))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .testTag("app-${a.paket}")
                 .clickable { pilih(a.paket) }
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

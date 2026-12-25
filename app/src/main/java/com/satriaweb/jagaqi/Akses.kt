@@ -10,19 +10,14 @@ data class Akses(
     val paket: String,
     val berjalan: Boolean,
     val terakhir: Long,
-    val terakhirLatar: Long,
     val ditolak: Long,
 ) {
     fun gabung(lain: Akses) = Akses(
         paket = paket,
         berjalan = berjalan || lain.berjalan,
         terakhir = maxOf(terakhir, lain.terakhir),
-        terakhirLatar = maxOf(terakhirLatar, lain.terakhirLatar),
         ditolak = maxOf(ditolak, lain.ditolak),
     )
-
-    /** Pemakaian terakhirnya terjadi saat aplikasinya tidak tampil di layar. */
-    val diamDiam: Boolean get() = terakhir > 0 && terakhirLatar == terakhir
 }
 
 /**
@@ -33,7 +28,7 @@ data class Akses(
 object RiwayatSistem {
     const val IZIN = "android.permission.GET_APP_OPS_STATS"
     private const val SEMUA_BENDERA = 0x1f // AppOpsManager.OP_FLAGS_ALL
-    private val op = arrayOf(AppOpsManager.OPSTR_CAMERA, Saklar.OP)
+    private val op = arrayOf(AppOpsManager.OPSTR_CAMERA, "android:phone_call_camera")
 
     fun boleh(ctx: Context): Boolean = ctx.checkSelfPermission(IZIN) == PackageManager.PERMISSION_GRANTED
 
@@ -59,7 +54,6 @@ object RiwayatSistem {
                     paket = paket,
                     berjalan = o.javaClass.getMethod("isRunning").invoke(o) as Boolean,
                     terakhir = waktu(o, "getLastAccessTime"),
-                    terakhirLatar = waktu(o, "getLastAccessBackgroundTime"),
                     ditolak = waktu(o, "getLastRejectTime"),
                 )
                 hasil[paket] = hasil[paket]?.gabung(akses) ?: akses

@@ -47,6 +47,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
+private const val SITUS = "https://github.com/msatriserver-svg/JagaQi"
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LayarSetelan(k: Keadaan, aksi: Aksi, kembali: () -> Unit) {
@@ -129,7 +131,8 @@ fun LayarSetelan(k: Keadaan, aksi: Aksi, kembali: () -> Unit) {
                         StatusShizuku.TAK_TERPASANG ->
                             "Aplikasi terpisah yang memberi JagaQi kemampuan setingkat ADB. Tanpa Shizuku, tombol tutup " +
                                 "membuka pengaturan HP. Setelah HP dimulai ulang, Shizuku perlu dijalankan lagi."
-                        StatusShizuku.MATI -> "Sudah terpasang, tapi belum dijalankan. Buka Shizuku lalu jalankan."
+                        StatusShizuku.MATI ->
+                            "Sudah terpasang, tapi belum tersambung. Buka Shizuku dan pastikan sudah berjalan, lalu sambungkan ulang."
                         StatusShizuku.BELUM_IZIN -> "Shizuku berjalan. Hubungkan supaya JagaQi boleh memakainya."
                         StatusShizuku.DITOLAK ->
                             "Izinnya pernah ditolak. Buka Shizuku, pilih aplikasi yang diizinkan, lalu nyalakan JagaQi."
@@ -138,10 +141,14 @@ fun LayarSetelan(k: Keadaan, aksi: Aksi, kembali: () -> Unit) {
                 )
                 when (k.shizuku) {
                     StatusShizuku.TAK_TERPASANG ->
-                        FilledTonalButton(onClick = { aksi.bukaSitus("https://shizuku.rikka.app/") }) { Text("Situs Shizuku") }
+                        FilledTonalButton(onClick = { aksi.bukaSitus("$SITUS#shizuku") }) { Text("Cara memasang Shizuku") }
                     StatusShizuku.BELUM_IZIN ->
                         FilledTonalButton(onClick = aksi.hubungkanShizuku, modifier = Modifier.testTag("hubungkan")) { Text("Hubungkan") }
-                    StatusShizuku.MATI, StatusShizuku.DITOLAK ->
+                    StatusShizuku.MATI -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = aksi.bukaShizuku) { Text("Buka Shizuku") }
+                        TextButton(onClick = aksi.sambungUlang, modifier = Modifier.testTag("sambung-ulang")) { Text("Sambungkan ulang") }
+                    }
+                    StatusShizuku.DITOLAK ->
                         FilledTonalButton(onClick = aksi.bukaShizuku) { Text("Buka Shizuku") }
                     StatusShizuku.SIAP -> Unit
                 }
@@ -172,7 +179,7 @@ fun LayarSetelan(k: Keadaan, aksi: Aksi, kembali: () -> Unit) {
                     "JagaQi ${BuildConfig.VERSION_NAME}. Tidak punya izin internet dan tidak meminta izin kamera, " +
                         "jadi tidak bisa memotret maupun mengirim apa pun keluar dari HP ini."
                 )
-                TextButton(onClick = { aksi.bukaSitus("https://github.com/msatriserver-svg/JagaQi") }) { Text("Kode sumber di GitHub") }
+                TextButton(onClick = { aksi.bukaSitus(SITUS) }) { Text("Kode sumber di GitHub") }
             }
         }
     }

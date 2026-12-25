@@ -188,11 +188,11 @@ def log_umpan():
     return [b.split("UMPAN", 1)[1].split(":", 1)[1].strip() for b in adb("logcat", "-d", "-s", "UMPAN:I").splitlines() if "UMPAN" in b and ":" in b.split("UMPAN", 1)[1]]
 
 
-def buka_umpan():
+def buka_umpan(pengguna=0):
     sh(f"am force-stop {UMPAN}")
     time.sleep(1.2)
     adb("logcat", "-c")
-    sh(f"am start -W -n {UMPAN}/.UmpanActivity")
+    sh(f"am start --user {pengguna} -W -n {UMPAN}/.UmpanActivity")
 
 
 def terang():
@@ -337,6 +337,28 @@ def uji_benar_benar_tertutup():
     return cara
 
 
+def uji_profil_lain():
+    """Aplikasi di profil kerja (setara Folder Aman) ikut tertutup oleh saklar utama."""
+    m = re.search(r"id (\d+)", sh("pm create-user --profileOf 0 --managed Uji"))
+    if not m:
+        raise Lewati("profil kerja tidak bisa dibuat di emulator ini")
+    p = m.group(1)
+    try:
+        sh(f"am start-user -w {p}; pm install-existing --user {p} {UMPAN}; pm grant --user {p} {UMPAN} android.permission.CAMERA")
+        buka_umpan(p)
+        sebelum = tunggu(terang, 25, lambda: f"umpan tidak mendapat gambar: {log_umpan()[-5:]}")
+        adb("logcat", "-c")
+        saklar(True)
+        tunggu(
+            lambda: any(x.startswith(("PUTUS", "GALAT")) for x in log_umpan()) or (terang() is not None and terang() <= 20),
+            12, lambda: f"masih mendapat gambar: {log_umpan()[-3:]}",
+        )
+        return f"profil {p}: terang {sebelum} -> {(log_umpan() or ['?'])[-1]}"
+    finally:
+        saklar(False)
+        sh(f"am force-stop {UMPAN}; pm remove-user {p}")
+
+
 def uji_beranda_catatan():
     ke_beranda()
     cari("^Terakhir memakai kamera$")
@@ -357,13 +379,26 @@ def uji_shizuku():
     print("   ", mulai.replace("\n", "\n    ")[-600:])
     ke_beranda()
     ketuk(id="ke-setelan")
-    ketuk(id="hubungkan", detik=15, gulir=4)
+    cara = "tersambung sendiri"
+    if not cari(id="hubungkan", detik=8, gulir=4, wajib=False):
+        # Shizuku 13.6.0 di Android 17 hanya menyapa aplikasi yang baru dibuka
+        gambar("11-belum-tersambung")
+        lama = sh(f"pidof {PAKET}")
+        ketuk(id="sambung-ulang")
+        tunggu(lambda: sh(f"pidof {PAKET}") not in ("", lama), 15, "JagaQi tidak dimulai ulang")
+        cari("^JagaQi$", detik=20)
+        ke_beranda()
+        ketuk(id="ke-setelan")
+        cari(id="hubungkan", detik=10, gulir=4)
+        cara = "perlu Sambungkan ulang"
+    ketuk(id="hubungkan")
     gambar("11-izin-shizuku")
     ketuk("(?i)^allow all the time$|^allow$", detik=15)
     ke_beranda()
     ketuk(id="ke-setelan")
     cari("^Tersambung", detik=15, gulir=4)
     gambar("12-shizuku-tersambung")
+    return cara
 
 
 def uji_sekali_ketuk():
@@ -385,23 +420,23 @@ def uji_cabut_satu():
     if status.get("uji_shizuku") != "LULUS":
         raise Lewati("Shizuku tidak tersambung")
     ke_beranda()
-    baris = [s for s in pohon() if s.teks == "Umpan Uji"]
-    # Yang pertama bisa jadi baris "Terakhir memakai kamera"; yang di daftar ada di bawah tombol saring
-    geser()
-    s = [x for x in pohon() if x.teks == "Umpan Uji"][-1]
-    sh("input tap %d %d" % s.tengah)
+    ketuk(id=f"app-{UMPAN}", gulir=5)
     cari("^Cabut izin kamera$", detik=8)
     gambar("14-rincian")
     ketuk("^Cabut izin kamera$")
     tunggu(lambda: izin_kamera(UMPAN) is False, 10, "izin tidak tercabut")
     ke_beranda()
     ketuk(id="saring-belum", gulir=3)
-    ketuk("^Umpan Uji$", gulir=5)
+    ketuk(id=f"app-{UMPAN}", gulir=8)
     ketuk("^Izinkan kamera$")
     tunggu(lambda: izin_kamera(UMPAN), 10, "izin tidak kembali")
     ke_beranda()
     ketuk(id="saring-boleh", gulir=3)
-    return f"{len(baris)} baris di atas"
+    # Baris di "Terakhir memakai kamera" juga membuka rincian yang sama
+    ke_beranda()
+    ketuk("^Umpan Uji$")
+    cari("^Cabut izin kamera$", detik=8)
+    sh("input keyevent 4")
 
 
 def uji_cabut_semua():
@@ -421,8 +456,10 @@ def uji_cabut_semua():
 def uji_tombol_notifikasi():
     if status.get("uji_shizuku") != "LULUS":
         raise Lewati("Shizuku tidak tersambung")
-    sh("input keyevent 3; cmd statusbar expand-notifications")
-    time.sleep(1.5)
+    sh("input keyevent 3")
+    time.sleep(2)  # tombol Home ikut menutup panel, jadi jangan dibuka terlalu cepat
+    sh("cmd statusbar expand-notifications")
+    time.sleep(2)
     gambar("17-notifikasi")
     try:
         t = cari("(?i)^tutup kamera$", detik=4, wajib=False)
@@ -509,7 +546,7 @@ def uji_tanpa_crash():
 status = {}
 URUTAN = [
     uji_buka, uji_saklar_terbaca, uji_halaman_sistem, uji_pantau, uji_nama_dasar, uji_nama_dugaan, uji_nama_pasti,
-    uji_benar_benar_tertutup, uji_beranda_catatan, uji_shizuku, uji_sekali_ketuk, uji_cabut_satu, uji_cabut_semua,
+    uji_benar_benar_tertutup, uji_profil_lain, uji_beranda_catatan, uji_shizuku, uji_sekali_ketuk, uji_cabut_satu, uji_cabut_semua,
     uji_tombol_notifikasi, uji_tampilan, uji_perbarui, uji_mulai_ulang, uji_acak, uji_tanpa_crash,
 ]
 

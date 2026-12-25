@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
                 .onFailure { model.pesan("Shizuku tidak menjawab. Buka Shizuku lalu jalankan lagi.") }
         },
         bukaShizuku = { HalamanSistem.aplikasiShizuku(this) },
+        sambungUlang = { HalamanSistem.mulaiUlangJagaQi(this) },
         bukaSitus = { if (!HalamanSistem.situs(this, it)) model.pesan("Tidak ada aplikasi peramban.") },
         salin = { teks ->
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("JagaQi", teks))
@@ -158,6 +159,7 @@ class Aksi(
     val nyalakanRiwayat: () -> Unit,
     val hubungkanShizuku: () -> Unit,
     val bukaShizuku: () -> Unit,
+    val sambungUlang: () -> Unit,
     val bukaSitus: (String) -> Unit,
     val salin: (String) -> Unit,
     val aturPantau: (Boolean) -> Unit,

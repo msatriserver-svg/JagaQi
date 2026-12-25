@@ -21,21 +21,41 @@ Butuh Android 12 ke atas, karena saklar kamera milik sistem baru ada sejak versi
 - **Akses penggunaan** dinyalakan di pengaturan HP (JagaQi → Setelan → Akses penggunaan).
 - **Catatan sistem** dinyalakan sekali lewat komputer dan tetap berlaku setelah HP dimulai ulang:
   `adb shell pm grant com.satriaweb.jagaqi android.permission.GET_APP_OPS_STATS`
-- **Shizuku** adalah aplikasi terpisah yang meminjamkan kemampuan setingkat ADB.
+- **Shizuku** adalah aplikasi terpisah yang meminjamkan kemampuan setingkat ADB. Lihat [cara memasangnya](#shizuku).
 
 ## Cara kerjanya
 
 - Menutup kamera memakai saklar “Akses kamera” milik Android, sama dengan yang ada di panel cepat. Aplikasi yang sedang
   merekam langsung mendapat gambar hitam atau diputus, termasuk kamera bawaan.
+- Keadaan saklarnya dibaca dengan menanyakan ke AppOps apakah aplikasi yang punya izin kamera sedang diabaikan. Android
+  tidak menyediakan cara langsung untuk aplikasi biasa.
 - Kamera yang menyala diketahui dari `CameraManager.AvailabilityCallback`; pemakainya dari AppOps, sumber yang sama dengan
   Dasbor Privasi Android.
 - Pemantauan di latar belakang mati secara bawaan. Catatannya hanya disimpan di HP.
 
 ## Batasnya
 
-- Aplikasi biasa tidak boleh mematikan kamera sendiri sejak Android 11, jadi tanpa Shizuku harus lewat halaman pengaturan.
+- Android tidak mengizinkan aplikasi biasa menutup kamera sendiri, jadi tanpa Shizuku harus lewat halaman pengaturan.
 - Nama yang bertanda “Kemungkinan” adalah tebakan dari aplikasi yang sedang tampil di layar.
 - Izin beberapa aplikasi bawaan dikunci pabrik dan tidak bisa dicabut satu per satu; saklar utama tetap berlaku untuknya.
+- Selama kamera tertutup, fitur lain yang memakai kamera ikut berhenti: panggilan video, pindai QR, dan di sebagian HP buka
+  kunci dengan wajah.
+- Aplikasi di Folder Aman atau profil kerja tidak tampil di daftar, tapi ikut tertutup oleh saklar utama.
+
+## Shizuku
+
+Tidak wajib. Gunanya supaya kamera bisa ditutup sekali ketuk dan izin tiap aplikasi bisa dicabut langsung dari JagaQi.
+
+1. Pasang dari [shizuku.rikka.app](https://shizuku.rikka.app/) dan jalankan sesuai petunjuk di aplikasinya. Setelah HP
+   dimulai ulang, Shizuku perlu dijalankan lagi.
+2. Buka JagaQi → Setelan → Shizuku → Hubungkan. Kalau tulisannya “belum tersambung” padahal Shizuku sudah berjalan, ketuk
+   Sambungkan ulang.
+
+Shizuku resmi terakhir (13.6.0, Mei 2025) punya beberapa masalah di Android 17
+([#2681](https://github.com/RikkaApps/Shizuku/issues/2681), [#2800](https://github.com/RikkaApps/Shizuku/issues/2800),
+[#2869](https://github.com/RikkaApps/Shizuku/issues/2869)). Ada lanjutannya dari pihak lain,
+[thedjchi/Shizuku](https://github.com/thedjchi/Shizuku), yang mendukung Android 17. Yang mana pun dipakai, ingat bahwa
+aplikasi ini memegang kemampuan setingkat ADB, jadi pasang hanya kalau percaya pada pembuatnya.
 
 ## Membangun
 

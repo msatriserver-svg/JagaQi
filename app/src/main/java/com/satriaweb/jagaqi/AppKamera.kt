@@ -19,28 +19,42 @@ data class AppKamera(
 object DaftarApp {
     fun muat(ctx: Context): List<AppKamera> {
         val pm = ctx.packageManager
-        val semua = if (Build.VERSION.SDK_INT >= 33) {
-            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
-        } else {
-            pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
-        }
-        return semua.mapNotNull { satu(pm, it) }
+        return terpasang(pm).mapNotNull { satu(pm, it) }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.nama })
     }
 
+    private fun terpasang(pm: PackageManager): List<PackageInfo> = if (Build.VERSION.SDK_INT >= 33) {
+        pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+    } else {
+        pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+    }
+
     private fun satu(pm: PackageManager, info: PackageInfo): AppKamera? {
-        val i = info.requestedPermissions?.indexOf(Manifest.permission.CAMERA) ?: -1
-        if (i < 0) return null
+        if (info.requestedPermissions?.contains(Manifest.permission.CAMERA) != true) return null
         val app = info.applicationInfo ?: return null
-        val bendera = info.requestedPermissionsFlags?.getOrNull(i) ?: 0
         return AppKamera(
             paket = info.packageName,
             nama = runCatching { app.loadLabel(pm).toString() }.getOrDefault(info.packageName),
-            diizinkan = bendera and PackageInfo.REQUESTED_PERMISSION_GRANTED != 0,
-            sistem = app.flags and ApplicationInfo.FLAG_SYSTEM != 0,
+            diizinkan = diizinkan(info),
+            sistem = sistem(app),
             nonaktif = !app.enabled,
         )
     }
+
+    private fun diizinkan(info: PackageInfo): Boolean {
+        val i = info.requestedPermissions?.indexOf(Manifest.permission.CAMERA) ?: -1
+        val bendera = info.requestedPermissionsFlags?.getOrNull(i) ?: 0
+        return bendera and PackageInfo.REQUESTED_PERMISSION_GRANTED != 0
+    }
+
+    private fun sistem(app: ApplicationInfo) = app.flags and ApplicationInfo.FLAG_SYSTEM != 0
+
+    /** Nama paket yang punya izin kamera; bawaan HP didahulukan karena izinnya jarang berubah. */
+    fun berizin(ctx: Context, maks: Int): List<String> =
+        terpasang(ctx.packageManager)
+            .filter { it.applicationInfo?.enabled == true && diizinkan(it) }
+            .sortedByDescending { it.applicationInfo?.let(::sistem) }
+            .take(maks).map { it.packageName }
 
     fun punyaIzin(ctx: Context, paket: String): Boolean =
         ctx.packageManager.checkPermission(Manifest.permission.CAMERA, paket) == PackageManager.PERMISSION_GRANTED
