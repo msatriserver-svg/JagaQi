@@ -5,6 +5,11 @@ Penjaga kamera untuk HP Android: lihat aplikasi mana yang **bisa** dan **sedang*
 Tidak punya izin internet dan tidak meminta izin kamera. Keduanya dijaga otomatis: build gagal kalau salah satunya muncul.
 Butuh Android 12 ke atas, karena saklar kamera milik sistem baru ada sejak versi itu.
 
+## Unduh
+
+**[JagaQi.apk](https://github.com/msatriserver-svg/JagaQi/releases/latest/download/JagaQi.apk)** (rilis terbaru). Buka
+berkasnya di HP, lalu izinkan peramban memasang aplikasi dari sumber ini kalau diminta.
+
 ## Yang bisa dilakukan
 
 | | Langsung | Akses penggunaan | Catatan sistem | Shizuku |
